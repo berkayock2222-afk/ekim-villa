@@ -36,6 +36,8 @@
     inner: $('#evStageInner'),
     intro: $('#evIntro'),
     drone: $('#evDrone'),
+    inis: $('#evInis'),
+    ascendLabel: $('#evAscendLabel'),
     plans: {
       roof: $('.ev-plan[data-plan="roof"]', root),
       floor1: $('.ev-plan[data-plan="floor1"]', root),
@@ -147,7 +149,16 @@
     positionFloorThumb(true);
   }
 
+  const dikEkran = window.matchMedia('(max-aspect-ratio: 8/10)');
+  const azHareket = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const dikMi = () => Boolean(CFG.dikPlan && dikEkran.matches);
+
   function computeFit() {
+    if (dikMi()) { // plan, drone filminin son karesiyle birebir çakışır
+      const k = CFG.dikPlan, s = Math.max(S.W, S.H * 9 / 16) / k.en / S.sw;
+      S.fit = { s, x: S.W / 2 - S.sx - s * k.x * S.sw, y: S.H / 2 - S.sy - s * k.y * S.sh };
+      return;
+    }
     const b = CFG.houseBounds;
     const pad = 4; // % breathing room around the footprint
     const x0 = (b.x0 - pad) / 100 * S.sw, x1 = (b.x1 + pad) / 100 * S.sw;
@@ -170,7 +181,8 @@
     }
   }
 
-  function applyFit(on) {
+  function applyFit(on, { aninda = false } = {}) {
+    if (aninda) el.inner.style.transition = 'none';
     const f = on ? S.fit : { s: 1, x: 0, y: 0 };
     S.fitActive = on;
     el.inner.style.setProperty('--ev-fit-s', f.s);
@@ -178,6 +190,7 @@
     el.inner.style.setProperty('--ev-fit-y', f.y + 'px');
     root.style.setProperty('--ev-inv', (1 / f.s).toFixed(4));
     root.classList.toggle('is-fit', on && f.s < 1);
+    if (aninda) { el.inner.offsetWidth; el.inner.style.transition = ''; }
   }
 
   /** Screen (client) coords → stage percentage (0–100), honouring the fit transform. */
@@ -231,13 +244,12 @@
     // Optional facade still → used as drone poster while its data arrives
     if (CFG.media.heroFacade) {
       const probe = new Image();
-      probe.onload = () => { if (el.drone.readyState < 2) el.drone.poster = CFG.media.heroFacade; };
+      probe.onload = () => { el.drone.poster = CFG.media.heroFacade; };
       probe.src = CFG.media.heroFacade;
     }
 
     const tasks = [
       whenVideo(el.intro, 'canplay'),
-      whenVideo(el.drone, 'loadeddata'),
       ...Object.values(el.plans).map((p) => whenImage($('img', p))),
       document.fonts ? document.fonts.ready.then(() => true) : Promise.resolve(true)
     ];
@@ -246,9 +258,6 @@
       done++;
       el.loaderBar.style.setProperty('--p', done / tasks.length);
     }));
-
-    // Paint frame 0 of the drone clip as soon as possible (it IS the hero facade)
-    whenVideo(el.drone, 'loadeddata').then(() => seekTo(el.drone, 0));
 
     // Start when the intro is playable, or after 7 s regardless.
     return Promise.race([
@@ -260,7 +269,7 @@
   /* =================================================================
      4. STATE MACHINE
      ================================================================= */
-  const UI_STATE = { LOADING: 'loading', INTRO: 'intro', HERO: 'hero', ASCENDING: 'ascending', AERIAL_EXPLORE: 'aerial' };
+  const UI_STATE = { LOADING: 'loading', INTRO: 'intro', HERO: 'hero', ASCENDING: 'ascending', DESCENDING: 'ascending', AERIAL_EXPLORE: 'aerial' };
 
   function setState(next) {
     S.state = next;
@@ -271,6 +280,7 @@
   }
 
   /* ---- INTRO ---- */
+  let ilkFilm = false;
   async function playIntro({ fromHero = false } = {}) {
     const token = ++S.transitionToken;
     closeDrawer();
@@ -284,8 +294,11 @@
     if (token !== S.transitionToken) return;
     setState('INTRO');
     showVideo(el.intro, fromHero ? 900 : 10);
-    // Drone stays beneath on frame 0 → trailer end crossfades into the facade
-    seekTo(el.drone, 0).then(() => showVideo(el.drone, 10));
+    if (!ilkFilm) {   // sayfanın ilk çizimi bitsin: film siyah ilk karesinde bekler, takılarak başlamaz
+      ilkFilm = true;
+      await wait(750);
+      if (token !== S.transitionToken) return;
+    }
     try {
       await safePlay(el.intro);
     } catch (e) {
@@ -314,8 +327,7 @@
     closeDrawer();
 
     if (from === 'INTRO') {
-      // Crossfade trailer → facade (drone frame 0 is already underneath)
-      showVideo(el.drone, 10);
+      // Filmin son karesi ön cephe fotoğrafının ta kendisidir (js/vitrin.js altta hazır tutar)
       hideVideo(el.intro, CFG.timing.introToHero);
       setState('HERO');
       await wait(CFG.timing.introToHero);
@@ -324,44 +336,108 @@
       // Yarıda geçilen filmin kalanı boşuna inmesin
       const b = el.intro.buffered;
       if (!b.length || b.end(b.length - 1) < (el.intro.duration || 1e9) - 0.5) { el.intro.preload = 'none'; el.intro.load(); }
+      setTimeout(isit, 500);
       return;
     }
 
     if (from === 'AERIAL_EXPLORE') {
+      if (!azHareket.matches && el.inis.readyState >= 3) return descend(token);
+      // Film inmediyse ya da az hareket isteniyorsa: yumuşak geçiş
       setState('HERO');
-      applyFit(false);
-      el.drone.pause();
-      await seekTo(el.drone, 0);
-      if (token !== S.transitionToken) return;
-      showVideo(el.drone, CFG.timing.backToHero);
+      if (!dikMi()) applyFit(false);
       await wait(CFG.timing.backToHero);
-      if (token === S.transitionToken) setFloor('roof', { instant: true });
+      if (token !== S.transitionToken) return;
+      applyFit(false, { aninda: true });
+      setFloor('roof', { instant: true });
     }
+  }
+
+  function ilerleme(video, durum, token) {
+    const tick = () => {
+      if (S.state !== durum || token !== S.transitionToken) { root.classList.remove('is-ucus'); return; }
+      const d = video.duration || 6;
+      el.ascendProgress.style.transform = `scaleX(${clamp(video.currentTime / d, 0, 1)})`;
+      // Film tek başına oynasın; bitmesine az kala altındaki sahne yeniden hazır
+      root.classList.toggle('is-ucus', video.currentTime > 0.9 && video.currentTime < d - 0.6);
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+
+  /** Film bitince (ya da takılırsa süresi dolunca) bir kez haber verir. */
+  function bitince(video, token, is) {
+    let oldu = false;
+    const son = () => {
+      if (oldu) return;
+      oldu = true;
+      clearInterval(saat);
+      video.removeEventListener('ended', son);
+      if (token === S.transitionToken) is();
+    };
+    let yer = -1, duran = 0;
+    const saat = setInterval(() => {   // 4 saniye hiç ilerlemeyen film bekletmesin
+      duran = document.hidden || video.currentTime !== yer ? 0 : duran + 1;
+      yer = video.currentTime;
+      if (duran >= 8) son();
+    }, 500);
+    video.addEventListener('ended', son);
+  }
+
+  /* ---- DESCENDING: aynı film tersten, plandan ön cepheye ---- */
+  async function descend(token) {
+    await seekTo(el.inis, 0);
+    if (token !== S.transitionToken) return;
+    el.ascendLabel.textContent = 'Alçalıyor';
+    setState('DESCENDING');
+    if (!dikMi()) applyFit(false);
+    showVideo(el.inis, S.floor === 'roof' ? 350 : 700);
+    el.inis.playbackRate = 1.2;
+    const vardi = async () => {
+      setState('HERO');            // son kare ön cephe fotoğrafıyla aynı
+      applyFit(false, { aninda: true });
+      setFloor('roof', { instant: true });
+      await wait(1150);            // fotoğraf altta tam belirsin
+      if (token === S.transitionToken || S.state !== 'DESCENDING') hideVideo(el.inis, 200);
+    };
+    try { await safePlay(el.inis); } catch (e) { vardi(); return; }
+    ilerleme(el.inis, 'DESCENDING', token);
+    bitince(el.inis, token, vardi);
+  }
+
+  /** Planların ve merceğin ilk çizimi ağırdır: ön cephede dururken, göze görünmeden bir kez çizdirilir. */
+  let isindi = false;
+  async function isit() {
+    if (isindi || S.state !== 'HERO') return;
+    isindi = true;
+    await Promise.all([...Object.values(el.plans), el.lensImg].map((r) => (r.decode ? r.decode().catch(() => {}) : null)));
+    if (S.state !== 'HERO') { isindi = false; return; }
+    root.classList.add('is-isin');
+    setTimeout(() => root.classList.remove('is-isin'), 400);
   }
 
   /* ---- ASCENDING ---- */
   async function ascend() {
     if (S.state !== 'HERO') return;
     const token = ++S.transitionToken;
+    root.classList.remove('is-isin');
 
-    // Plans are prepared underneath: roof (identical to the drone's last frame)
-    setFloor('roof', { instant: true });
-    setState('ASCENDING');
-
+    // Filmin ilk karesi fotoğrafla aynı: önce o kare fotoğrafın üstüne gelir, sonra hareket başlar
     await seekTo(el.drone, 0);
+    if (token !== S.transitionToken || S.state !== 'HERO') return;
+    hideVideo(el.inis, 10);
+    setFloor('roof', { instant: true });
+    el.ascendLabel.textContent = 'Yükseliyor';
     showVideo(el.drone, 10);
+    setState('ASCENDING');
+    if (dikMi()) {   // plan son yerini, film karesi henüz dururken alır; inişte çizim beklenmez
+      applyFit(true, { aninda: true });
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      if (token !== S.transitionToken) return;
+    }
     try { await safePlay(el.drone); }
     catch (e) { return landAerial(token); }
-
-    const tick = () => {
-      if (S.state !== 'ASCENDING' || token !== S.transitionToken) return;
-      const d = el.drone.duration || 9;
-      el.ascendProgress.style.transform = `scaleX(${clamp(el.drone.currentTime / d, 0, 1)})`;
-      requestAnimationFrame(tick);
-    };
-    requestAnimationFrame(tick);
-
-    el.drone.addEventListener('ended', () => landAerial(token), { once: true });
+    ilerleme(el.drone, 'ASCENDING', token);
+    bitince(el.drone, token, () => landAerial(token));
   }
 
   /* ---- AERIAL_EXPLORE ---- */
@@ -370,10 +446,12 @@
     // Last drone frame == plan-roof.jpg → fading the video reveals an identical image
     setState('AERIAL_EXPLORE');
     setFloor('roof', { instant: true });
+    if (dikMi()) applyFit(true, { aninda: true });   // plan, filmin son karesinin tam altında
+    if (!azHareket.matches && el.inis.preload !== 'auto') { el.inis.preload = 'auto'; el.inis.load(); }
     hideVideo(el.drone, CFG.timing.droneToPlan);
     await wait(CFG.timing.droneToPlan);
     if (token !== S.transitionToken) return;
-    if (S.fit.s < 1) applyFit(true);
+    if (S.fit.s < 1 && !S.fitActive) applyFit(true);
     positionFloorThumb(true);
   }
 
@@ -739,6 +817,11 @@
     window.matchMedia('(hover: hover) and (pointer: fine)').addEventListener?.('change', (m) => {
       S.canHover = m.matches;
       root.classList.toggle('has-hover', S.canHover);
+    });
+
+    // Telefon çevrilince o yöne uygun filmler
+    dikEkran.addEventListener('change', () => {
+      [el.drone, el.inis].forEach((v) => { if (v.preload === 'auto' && !v.classList.contains('is-visible')) v.load(); });
     });
 
     // Pause heavy media when the tab is hidden

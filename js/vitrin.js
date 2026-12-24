@@ -242,41 +242,6 @@
     return gecis({ klip: isikKlibi(), hiz: villa().isik.hiz || CFG.isikHizi, mod });
   }
 
-  /* ---- kamera: geniş kare <-> drone videosunun dar ilk karesi ---- */
-  let yakinda = false;
-  /** Vitrin fotoğrafı, drone videosundan geniş çekilmiştir. Yükselişten önce
-      kadraj videonun ilk karesine kadar yaklaşır, dönüşte geri açılır. */
-  let yer = null, yakinYer = 'drone';
-
-  /** Videonun karesi fotoğrafın neresinde? Ekran oranı ne olursa olsun
-      (geniş, yatay telefon, dik telefon) ikisi üst üste gelecek büyütme ve merkez. */
-  function kadraj(k) {
-    const en = el.katman.clientWidth, boy = el.katman.clientHeight;
-    const F = ek() === '-d' ? CFG.dik : { x: 0, y: 0, w: 16, h: 9 };         // fotoğraf (yatay karenin birimiyle)
-    const V = { w: 16 / k.olcek, h: 9 / k.olcek };                            // videonun karesi
-    V.x = (k.x / 100) * (16 - V.w); V.y = (k.y / 100) * (9 - V.h);
-    const oF = Math.max(en / F.w, boy / F.h), oV = Math.max(en / V.w, boy / V.h);
-    const sabit = (orta, f, v) => orta + ((v * oV - f * oF) / (oV - oF) - f) * oF;
-    return { olcek: oV / oF, x: sabit(en / 2, F.x + F.w / 2, V.x + V.w / 2), y: sabit(boy / 2, F.y + F.h / 2, V.y + V.h / 2) };
-  }
-
-  const kareCss = (y) => (y ? `translate(${(y.x * (1 - y.olcek)).toFixed(3)}px, ${(y.y * (1 - y.olcek)).toFixed(3)}px) scale(${y.olcek.toFixed(5)})` : 'translate(0px, 0px) scale(1)');
-  let hareket = null;
-  async function yaklas(ac, sure, nereye = 'drone') {
-    const k = CFG.villalar[0].yakin;
-    if (!k || (ac === yakinda && (!ac || nereye === yakinYer))) return;
-    const once = getComputedStyle(el.katman).transform;   // hareket yarıdaysa oradan sürer
-    if (ac) { yakinYer = nereye; yer = kadraj(k[nereye]); }
-    yakinda = ac;
-    const sonra = kareCss(ac ? yer : null);
-    if (hareket) hareket.cancel();
-    el.katman.style.transform = ac ? sonra : 'none';
-    if (!sure || azHareket.matches) return;
-    hareket = el.katman.animate([{ transform: once === 'none' ? kareCss(null) : once }, { transform: sonra }],
-      { duration: sure, easing: 'cubic-bezier(0.5, 0, 0.2, 1)' });
-    await hareket.finished.catch(() => {});
-  }
-
   /* ---- arayüz ---- */
   let yaziZaman = 0;
   function yaz(i, mod, yon) {
@@ -341,25 +306,19 @@
   window.addEventListener('pointercancel', () => { bas = null; });
 
   // Ana akışın durumunu izle: vitrin yalnızca ön cephede görünür
-  let introSaat = 0, cekilSaat = 0, oncekiHal = '';
+  let introSaat = 0;
   root.addEventListener('ev:state', (e) => {
     const s = e.detail.state;
     clearTimeout(introSaat);
-    clearTimeout(cekilSaat);
     if (s === 'ASCENDING') hattiBosalt(); // drone filmi ve odalar beklemesin
-    if (s === 'HERO') {
-      onYukle();
-      // Filmden gelirken önce fotoğraf videonun yerini alır (aynı kare), kamera sonra geri çekilir
-      cekilSaat = setTimeout(() => yaklas(false, 1900), oncekiHal === 'INTRO' && !azHareket.matches ? 1150 : 0);
-    }
-    oncekiHal = s;
+    if (s === 'HERO') onYukle();
     if (s === 'INTRO') introSaat = setTimeout(filmeHazirla, 950);
   });
 
-  /** Sahne hep yataydır; dik telefonda fotoğraf katmanı sahnenin ortasında ekran genişliği kadar yer tutar. */
+  /** Sahne hep yataydır; dik telefonda fotoğraf ve filmler sahnenin ortasında ekran genişliği kadar yer tutar. */
   function oturt() {
-    el.katman.classList.toggle('is-dik', ek() === '-d');
-    el.katman.style.setProperty('--dik-en', root.clientWidth + 'px');
+    root.classList.toggle('is-dik', ek() === '-d');
+    root.style.setProperty('--dik-en', root.clientWidth + 'px');
   }
 
   /** Telefon çevrilince o yöne uygun kareye geç. */
@@ -384,19 +343,13 @@
   }
   oturt();
   [kucukEkran, dikEkran].forEach((m) => m.addEventListener('change', ekranDegisti));
-  window.addEventListener('resize', () => {   // yakın karede beklerken ekran değişirse yeniden oturt
-    oturt();
-    if (!yakinda) return;
-    yer = kadraj(CFG.villalar[0].yakin[yakinYer]);
-    el.katman.style.transform = kareCss(yer);
-  });
+  window.addEventListener('resize', oturt);
 
-  /** Fragman ilk villada, dar karede biter: arkada onu hazır tut. Süren bir geçiş varsa bitmesini bekle. */
+  /** Fragman ilk villanın gündüz karesinde biter: arkada onu hazır tut. Süren bir geçiş varsa bitmesini bekle. */
   async function filmeHazirla() {
     while (D.mesgul) await bekle(60);
     if (root.dataset.uiState !== 'intro') return;
     sifirla();
-    yaklas(true, 0, 'fragman');
   }
 
   function sifirla() {
@@ -428,12 +381,11 @@
     if (!herodaMi() || !villa().plan) return false;
     if (D.mod === 'gece') await isik('gunduz');
     if (!herodaMi()) return false;
-    // Kamera yaklaşırken başka bir geçiş başlayamaz
+    // Film hazırlanırken başka bir geçiş başlayamaz
     D.mesgul = true;
     try {
       hattiBosalt();
       await droneHazir();
-      await yaklas(true, 1300);
     } finally { D.mesgul = false; }
     return herodaMi();
   }

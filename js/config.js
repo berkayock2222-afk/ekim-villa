@@ -32,12 +32,6 @@ window.EV_CONFIG = {
         id: 'ekim', ad: 'Ekim Villa', alt: 'Beyaz çerçeve, siyah lameller, ahşap ve taş. İki kat, düz çatı.',
         gunduz: 'assets/vitrin/ekim-gunduz.jpg', gece: 'assets/vitrin/ekim-gece.jpg',
         isik: { geceye: 'assets/vitrin/ekim-geceye.mp4', gunduze: 'assets/vitrin/ekim-gunduze.mp4', hiz: 1 },
-        // Fotoğraf videolardan geniştir. Videonun karesi, fotoğrafta tam olarak
-        // bu büyütme ve merkezle bulunur (yüzde, büyütme).
-        yakin: {
-          drone:   { x: 50.12, y: 75.81, olcek: 1.3397 },
-          fragman: { x: 48.11, y: 63.23, olcek: 1.3406 }
-        },
         plan: true   // drone yükselişi ve kat planları bu villaya ait
       },
       {
@@ -71,6 +65,10 @@ window.EV_CONFIG = {
     lerp: 0.16,          // pointer follow smoothing (0 = frozen, 1 = instant)
     defaultTarget: 'floor1'
   },
+
+  // Dik telefonda çatı planı, drone filminin son karesiyle aynı yerde durur:
+  // film karesinin genişliği planın %65'i, ortası planın %50.27'si (assets/plan-cati-d.jpg de aynı ölçüde)
+  dikPlan: { en: 0.65, x: 0.5027, y: 0.5 },
 
   // Building footprint in % of the plan — used to (a) activate the lens only
   // over the villa and (b) frame the plan on narrow / portrait screens.

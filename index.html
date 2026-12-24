@@ -45,6 +45,9 @@
       <div class="ev-stage" id="evStage">
         <div class="ev-stage__inner" id="evStageInner">
 
+          <!-- Dik telefonda planın üstü ve altı da orman ve sokak olarak sürer -->
+          <div class="ev-cati-dis" aria-hidden="true"></div>
+
           <!-- Plans (bottom → top): ground, first floor, roof -->
           <div class="ev-layer ev-plan" data-plan="ground">
             <img src="assets/plan-ground.jpg" fetchpriority="low" alt="Ekim Villa — Zemin Kat 3D planı" decoding="async" draggable="false" />
@@ -64,14 +67,6 @@
           <!-- Room hotspots are injected here by JS (positioned in % of the stage) -->
           <div class="ev-layer ev-hotspots" id="evHotspots"></div>
 
-          <!-- Drone clip. Its frame 0 doubles as the HERO facade, its last frame equals plan-roof.jpg -->
-          <video class="ev-layer ev-video ev-video--drone" id="evDrone"
-                 muted playsinline preload="none"
-                 disablepictureinpicture disableremoteplayback>
-            <source src="assets/drone-ascend-m.mp4" type="video/mp4" media="(max-width: 820px), (max-height: 500px)" />
-            <source src="assets/drone-ascend.mp4" type="video/mp4" />
-          </video>
-
           <!-- Sokak vitrini: villa fotoğrafları ve aralarındaki geçiş videoları (js/vitrin.js) -->
           <div class="ev-layer ev-vitrin" id="evVitrin">
             <img id="evVitrinFoto" alt="" draggable="false" />
@@ -83,6 +78,7 @@
           <video class="ev-layer ev-video ev-video--intro" id="evIntro"
                  muted playsinline preload="auto"
                  disablepictureinpicture disableremoteplayback>
+            <source src="assets/intro-trailer-d.mp4" type="video/mp4" media="(max-aspect-ratio: 8/10)" />
             <source src="assets/intro-trailer-m.mp4" type="video/mp4" media="(max-width: 820px), (max-height: 500px)" />
             <source src="assets/intro-trailer.mp4" type="video/mp4" />
           </video>
@@ -93,6 +89,22 @@
             <div class="ev-debug__cross-y"></div>
           </div>
         </div>
+
+        <!-- Drone filmleri: ön cephe fotoğrafından çatı planına çıkış ve geri iniş -->
+        <video class="ev-layer ev-video ev-video--drone" id="evDrone"
+               muted playsinline preload="none"
+               disablepictureinpicture disableremoteplayback>
+          <source src="assets/drone-ascend-d.mp4" type="video/mp4" media="(max-aspect-ratio: 8/10)" />
+          <source src="assets/drone-ascend-m.mp4" type="video/mp4" media="(max-width: 820px), (max-height: 500px)" />
+          <source src="assets/drone-ascend.mp4" type="video/mp4" />
+        </video>
+        <video class="ev-layer ev-video ev-video--drone" id="evInis"
+               muted playsinline preload="none"
+               disablepictureinpicture disableremoteplayback>
+          <source src="assets/drone-descend-d.mp4" type="video/mp4" media="(max-aspect-ratio: 8/10)" />
+          <source src="assets/drone-descend-m.mp4" type="video/mp4" media="(max-width: 820px), (max-height: 500px)" />
+          <source src="assets/drone-descend.mp4" type="video/mp4" />
+        </video>
       </div>
 
       <!-- Lens ring + label live outside the masked layer (screen space) -->
@@ -177,7 +189,7 @@
 
     <!-- ASCENDING indicator -->
     <div class="ev-ascend" data-ui="ascending" aria-live="polite">
-      <span class="ev-ascend__label">Yükseliyor</span>
+      <span class="ev-ascend__label" id="evAscendLabel">Yükseliyor</span>
       <div class="ev-ascend__track"><i id="evAscendProgress"></i></div>
     </div>
 
