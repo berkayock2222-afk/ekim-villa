@@ -202,7 +202,8 @@
 .ev-hotspot__core::after { display: none; }
 .ev-hotspot__btn:hover .ev-hotspot__core::before { inset: -10px; }
 .ev-hotspot__core::before { transition: inset 0.25s var(--ev-gecis); }
-.ev-hint { text-transform: none; letter-spacing: 0; font-size: 14px; color: rgba(244, 239, 230, 0.8); }
+.ev-hint { text-transform: none; letter-spacing: 0; font-size: 14px; color: #F4EFE6; padding: 9px 18px; border-radius: 999px; background: rgba(14, 14, 16, 0.62); bottom: var(--ev-edge); max-width: min(680px, 60vw); }
+.ev-hint:empty { display: none; }
 .ev-drawer__meta { letter-spacing: 0; text-transform: none; font-size: 13px; }
 .ev-drawer::before { display: none; }
 .ev-drawer__text { font-weight: 400; font-size: 14px; color: rgba(244, 239, 230, 0.8); }

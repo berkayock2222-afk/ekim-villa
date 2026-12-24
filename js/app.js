@@ -210,6 +210,14 @@
      Intro must be playable to start. The drone clip + plan images keep
      loading in the background during the 15 s trailer.
      ================================================================= */
+  /** Yavaş bağlantıda kat planı filmlerinin 720p sürümü iner. İndirme başlamadan çağrılır. */
+  function kaynakSec(video) {
+    if (video.preload === 'auto' || !window.EVVitrin || !EVVitrin.yavasAg || !EVVitrin.yavasAg()) return;
+    video.querySelectorAll('source').forEach((k) => {
+      k.src = k.getAttribute('src').replace(/-d\.mp4$/, '-dh.mp4').replace(/(ascend|descend)\.mp4$/, '$1-m.mp4');
+    });
+  }
+
   function whenVideo(video, evt) {
     return new Promise((resolve) => {
       const ok = { loadeddata: 2, canplay: 3, canplaythrough: 4 }[evt] || 2;
@@ -235,6 +243,7 @@
     const droneIndir = () => {
       if (droneIstendi) return;
       droneIstendi = true;
+      kaynakSec(el.drone);
       el.drone.preload = 'auto';
       el.drone.load();
     };
@@ -415,6 +424,28 @@
     setTimeout(() => root.classList.remove('is-isin'), 400);
   }
 
+  /** Film, yolda durmayacak kadar inene dek ön cephede bekler; ince çizgi ne kadar indiğini gösterir. */
+  let bekleyen = 0;
+  async function filmHazir(video, token) {
+    if (video.readyState === 4) return true;
+    root.dispatchEvent(new CustomEvent('ev:drone-bekle'));   // hat bu filme kalsın
+    root.classList.add('is-bekliyor');
+    bekleyen = token;
+    const inen = () => (video.buffered.length ? video.buffered.end(video.buffered.length - 1) / (video.duration || 1) : 0);
+    if (video.preload !== 'auto') { kaynakSec(video); video.preload = 'auto'; video.load(); }
+    // iPhone, oynatılmayan filmi indirmez: görünmeden başlatıp hemen durdur
+    try { await Promise.race([safePlay(video), wait(3000)]); } catch (e) { /* aşağıda sonuca bakılır */ }
+    video.pause();
+    const son = performance.now() + 9000;
+    while (token === S.transitionToken && performance.now() < son && video.readyState < 4 && inen() < 0.98) {
+      root.style.setProperty('--inen', Math.max(0.04, inen()).toFixed(3));
+      await wait(100);
+    }
+    if (bekleyen === token) root.classList.remove('is-bekliyor');   // yeni tıklama çizgiyi devralmış olabilir
+    if (token !== S.transitionToken) return false;
+    return video.readyState === 4 || inen() > 0.6;
+  }
+
   /* ---- ASCENDING ---- */
   async function ascend() {
     if (S.state !== 'HERO') return;
@@ -422,11 +453,17 @@
     root.classList.remove('is-isin');
 
     // Filmin ilk karesi fotoğrafla aynı: önce o kare fotoğrafın üstüne gelir, sonra hareket başlar
+    const hazir = await filmHazir(el.drone, token);
+    if (token !== S.transitionToken || S.state !== 'HERO' || root.classList.contains('is-geciyor')) return;
     await seekTo(el.drone, 0);
     if (token !== S.transitionToken || S.state !== 'HERO') return;
     hideVideo(el.inis, 10);
     setFloor('roof', { instant: true });
     el.ascendLabel.textContent = 'Yükseliyor';
+    if (!hazir) {   // hat çok yavaş: takıla takıla film yerine plana yumuşak geçiş
+      setState('ASCENDING');
+      return landAerial(token);
+    }
     showVideo(el.drone, 10);
     setState('ASCENDING');
     if (dikMi()) {   // plan son yerini, film karesi henüz dururken alır; inişte çizim beklenmez
@@ -447,7 +484,7 @@
     setState('AERIAL_EXPLORE');
     setFloor('roof', { instant: true });
     if (dikMi()) applyFit(true, { aninda: true });   // plan, filmin son karesinin tam altında
-    if (!azHareket.matches && el.inis.preload !== 'auto') { el.inis.preload = 'auto'; el.inis.load(); }
+    if (!azHareket.matches && el.inis.preload !== 'auto') { kaynakSec(el.inis); el.inis.preload = 'auto'; el.inis.load(); }
     hideVideo(el.drone, CFG.timing.droneToPlan);
     await wait(CFG.timing.droneToPlan);
     if (token !== S.transitionToken) return;

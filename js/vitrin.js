@@ -160,9 +160,9 @@
     const foto = (yol) => () => resim(hafif(yol));
     sirayla([
       ...[sokakKlibi(D.i + 1), sokakKlibi(D.i - 1), isikKlibi()].filter(Boolean).map(klip),
+      droneIste,
       ...(diger ? [foto(diger[D.mod])] : []),
-      foto(villa()[D.mod === 'gunduz' ? 'gece' : 'gunduz']),
-      droneIste
+      foto(villa()[D.mod === 'gunduz' ? 'gece' : 'gunduz'])
     ]);
   }
 
@@ -307,6 +307,7 @@
 
   // Ana akışın durumunu izle: vitrin yalnızca ön cephede görünür
   let introSaat = 0;
+  root.addEventListener('ev:drone-bekle', () => hattiBosalt());
   root.addEventListener('ev:state', (e) => {
     const s = e.detail.state;
     clearTimeout(introSaat);
@@ -391,5 +392,5 @@
   }
 
   sifirla();
-  window.EVVitrin = { git, isik, planaHazirla, get durum() { return { ...D, id: villa().id }; } };
+  window.EVVitrin = { yavasAg, git, isik, planaHazirla, get durum() { return { ...D, id: villa().id }; } };
 })();
