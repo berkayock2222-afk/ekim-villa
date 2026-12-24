@@ -15,9 +15,9 @@
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Plus+Jakarta+Sans:wght@300;400;500;600&display=swap" rel="stylesheet" />
 
   <!-- Critical media preloads (the drone clip + plans must be ready before the CTA is clicked) -->
-  <link rel="preload" as="image" href="assets/plan-roof.jpg" />
-  <link rel="preload" as="image" href="assets/plan-floor1.jpg" />
-  <link rel="preload" as="image" href="assets/plan-ground.jpg" />
+  <link rel="preload" as="image" href="assets/plan-roof.jpg" fetchpriority="low" />
+  <link rel="preload" as="image" href="assets/plan-floor1.jpg" fetchpriority="low" />
+  <link rel="preload" as="image" href="assets/plan-ground.jpg" fetchpriority="low" />
 
   <link rel="preload" as="image" href="assets/vitrin/ekim-gunduz.jpg" media="(min-width: 821px) and (min-height: 501px)" />
   <link rel="preload" as="image" href="assets/vitrin/ekim-gunduz-m.jpg" media="(max-width: 820px), (max-height: 500px)" />
@@ -47,13 +47,13 @@
 
           <!-- Plans (bottom → top): ground, first floor, roof -->
           <div class="ev-layer ev-plan" data-plan="ground">
-            <img src="assets/plan-ground.jpg" alt="Ekim Villa — Zemin Kat 3D planı" decoding="async" draggable="false" />
+            <img src="assets/plan-ground.jpg" fetchpriority="low" alt="Ekim Villa — Zemin Kat 3D planı" decoding="async" draggable="false" />
           </div>
           <div class="ev-layer ev-plan" data-plan="floor1">
-            <img src="assets/plan-floor1.jpg" alt="Ekim Villa — 1. Kat 3D planı" decoding="async" draggable="false" />
+            <img src="assets/plan-floor1.jpg" fetchpriority="low" alt="Ekim Villa — 1. Kat 3D planı" decoding="async" draggable="false" />
           </div>
           <div class="ev-layer ev-plan" data-plan="roof">
-            <img src="assets/plan-roof.jpg" alt="Ekim Villa — Kuş bakışı çatı görünümü" decoding="async" draggable="false" />
+            <img src="assets/plan-roof.jpg" fetchpriority="low" alt="Ekim Villa — Kuş bakışı çatı görünümü" decoding="async" draggable="false" />
           </div>
 
           <!-- X-Ray lens: a copy of the target floor, revealed through a radial mask -->
@@ -66,7 +66,7 @@
 
           <!-- Drone clip. Its frame 0 doubles as the HERO facade, its last frame equals plan-roof.jpg -->
           <video class="ev-layer ev-video ev-video--drone" id="evDrone"
-                 muted playsinline preload="auto"
+                 muted playsinline preload="none"
                  disablepictureinpicture disableremoteplayback>
             <source src="assets/drone-ascend-m.mp4" type="video/mp4" media="(max-width: 820px), (max-height: 500px)" />
             <source src="assets/drone-ascend.mp4" type="video/mp4" />

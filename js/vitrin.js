@@ -59,9 +59,45 @@
   }
 
 
+  /* Bağlantı hızı (Mbit/sn): inen dosyalardan ölçülür */
+  let olculen = 0;
+  function mbit() {
+    if (olculen) return olculen;
+    const l = performance.getEntriesByType('resource')
+      .filter((e) => e.transferSize > 150000 && /\.jpg/.test(e.name) && e.responseEnd > e.responseStart)
+      .map((e) => e.transferSize * 8 / 1000 / (e.responseEnd - e.responseStart));
+    const ag = navigator.connection;
+    return l.length ? Math.max(...l) : (ag && ag.downlink) || 100;
+  }
+  const yavasAg = () => Boolean(navigator.connection && navigator.connection.saveData) || mbit() < 20;
+
+  /** Klibin inecek sürümü: yavaş bağlantıda 720p olanı (iyisi zaten indiyse o kalır). */
+  function klipYolu(ad) {
+    const iyi = hafif(ad);
+    if ((videolar[iyi] && videolar[iyi].tamam) || !yavasAg()) return iyi;
+    return iyi.replace(/(-[dm])?\.mp4$/, (_, k) => (k === '-d' ? '-dh.mp4' : '-m.mp4'));
+  }
+
+  async function govde(c, v) {
+    if (!c.body || !c.body.getReader) return c.blob();
+    const toplam = Number(c.headers.get('content-length')) || 0;
+    const oku = c.body.getReader(), parca = [];
+    let inen = 0;
+    const bas = performance.now();
+    for (;;) {
+      const { done, value } = await oku.read();
+      if (done) break;
+      parca.push(value);
+      inen += value.length;
+      v.oran = toplam ? Math.min(1, inen / toplam) : 0;
+    }
+    const sure = performance.now() - bas;
+    if (inen > 400000 && sure > 40) olculen = inen * 8 / 1000 / sure;
+    return new Blob(parca, { type: 'video/mp4' });
+  }
+
   /** Klibi baştan sona belleğe indirir: oynarken veri beklemez, takılmaz. */
-  function video(ad) {
-    const src = hafif(ad);
+  function video(src) {
     if (videolar[src]) return videolar[src];
     const v = document.createElement('video');
     Object.assign(v, { muted: true, playsInline: true, preload: 'auto' });
@@ -69,17 +105,39 @@
     v.setAttribute('playsinline', '');
     v.disablePictureInPicture = true;
     el.videolar.appendChild(v);
-    v.indi = fetch(src)
-      .then((c) => { if (!c.ok) throw new Error(c.status); return c.blob(); })
-      .then((b) => { v.src = URL.createObjectURL(b); })
-      .catch(() => { v.src = src; });
-    v.addEventListener('error', () => { if (videolar[src] === v) { delete videolar[src]; v.remove(); } });
+    const at = () => { if (videolar[src] === v) delete videolar[src]; v.remove(); };
+    v.oran = 0;
+    v.tamam = false;
+    v.kes = window.AbortController ? new AbortController() : null;
+    v.indi = fetch(src, v.kes ? { signal: v.kes.signal } : {})
+      .then((c) => { if (!c.ok) throw new Error(c.status); return govde(c, v); })
+      .then((b) => { v.src = URL.createObjectURL(b); v.tamam = true; })
+      .catch((e) => {
+        if (v.kes && v.kes.signal.aborted) { at(); throw e; }
+        v.src = src;
+      });
+    v.indi.catch(() => {});
+    v.addEventListener('error', at);
     videolar[src] = v;
     return v;
   }
 
+  /* Ön indirme tek tek yapılır; ziyaretçi bir geçiş istediğinde hattı ona bırakır */
+  let sira = [], sirada = false;
+  async function sirayla(liste) {
+    sira = liste;
+    if (sirada) return;
+    sirada = true;
+    while (sira.length) await Promise.resolve(sira.shift()()).catch(() => {});
+    sirada = false;
+  }
+  function hattiBosalt(kalsin) {
+    sira = [];
+    Object.entries(videolar).forEach(([s, v]) => { if (s !== kalsin && !v.tamam && v.oran < 1 && v.kes && !v.src) v.kes.abort(); });
+  }
+
   /** Klip ekrana ilk karesini gerçekten çizdiğinde biter. */
-  function oynat(v, sure = 8000) {
+  function oynat(v, sure = 12000) {
     return new Promise((ok, hata) => {
       const t = setTimeout(() => hata(new Error('zaman')), sure);
       v.indi.then(() => {
@@ -92,13 +150,20 @@
     });
   }
 
+  const droneIste = () => { root.dispatchEvent(new CustomEvent('ev:drone')); };
+
   /** Bulunulan yerden gidilebilecek geçişleri önceden indir. */
   function onYukle() {
-    if (azHareket.matches) return;
+    if (azHareket.matches) { droneIste(); return; }
     const diger = CFG.villalar[1 - D.i];
-    if (diger) resim(hafif(diger[D.mod]));
-    resim(hafif(villa()[D.mod === 'gunduz' ? 'gece' : 'gunduz']));
-    [isikKlibi(), sokakKlibi(D.i + 1), sokakKlibi(D.i - 1)].filter(Boolean).forEach(video);
+    const klip = (ad) => () => video(klipYolu(ad)).indi;
+    const foto = (yol) => () => resim(hafif(yol));
+    sirayla([
+      ...[sokakKlibi(D.i + 1), sokakKlibi(D.i - 1), isikKlibi()].filter(Boolean).map(klip),
+      ...(diger ? [foto(diger[D.mod])] : []),
+      foto(villa()[D.mod === 'gunduz' ? 'gece' : 'gunduz']),
+      droneIste
+    ]);
   }
 
   function isikKlibi() { return villa().isik && villa().isik[D.mod === 'gunduz' ? 'geceye' : 'gunduze']; }
@@ -109,11 +174,20 @@
   }
 
   /* ---- geçiş ---- */
-  async function videoyla(src, hiz) {
+  async function videoyla(ad, hiz, basladi) {
+    const src = klipYolu(ad);
+    hattiBosalt(src);
     const v = video(src);
     v.pause();
     v.playbackRate = v.defaultPlaybackRate = hiz;
+    // Klip henüz inmediyse ince çizgi ne kadar kaldığını gösterir
+    const cizgi = setInterval(() => {
+      root.classList.toggle('is-bekliyor', !v.tamam);
+      root.style.setProperty('--inen', Math.max(0.04, v.oran).toFixed(3));
+    }, 120);
     try { await oynat(v); } catch (e) { v.pause(); throw e; }
+    finally { clearInterval(cizgi); root.classList.remove('is-bekliyor'); }
+    basladi();
     v.classList.add('is-on');
     await new Promise((r) => {
       const son = () => { clearTimeout(t); v.removeEventListener('ended', son); r(); };
@@ -136,13 +210,13 @@
     root.classList.add('is-geciyor');
     const hedefFoto = hafif(CFG.villalar[i][mod]);
     const yon = i === D.i ? '' : i > D.i ? 'sag' : 'sol';
-    yaz(i, mod, yon);
-
     let v = null;
     if (klip && !azHareket.matches) {
-      try { v = await videoyla(klip, hiz); } catch (e) { v = null; }
+      // Ad ve düğmeler görüntüyle birlikte değişir
+      try { v = await videoyla(klip, hiz, () => { yaz(i, mod, yon); resim(hedefFoto); }); } catch (e) { v = null; }
     }
-    if (v) await resim(hedefFoto); else await belirt(hedefFoto);
+    if (v) await resim(hedefFoto);
+    else { yaz(i, mod, yon); await belirt(hedefFoto); }
 
     el.foto.src = hedefFoto;
     if (el.foto.decode) await el.foto.decode().catch(() => {});
@@ -272,6 +346,7 @@
     const s = e.detail.state;
     clearTimeout(introSaat);
     clearTimeout(cekilSaat);
+    if (s === 'ASCENDING') hattiBosalt(); // drone filmi ve odalar beklemesin
     if (s === 'HERO') {
       onYukle();
       // Filmden gelirken önce fotoğraf videonun yerini alır (aynı kare), kamera sonra geri çekilir
@@ -293,7 +368,16 @@
     while (D.mesgul) await bekle(120);
     const yeni = hafif(villa()[D.mod]);
     if (el.foto.getAttribute('src') === yeni) return;
-    Object.keys(videolar).forEach((s) => { if (videolar[s].src) URL.revokeObjectURL(videolar[s].src); videolar[s].remove(); delete videolar[s]; });
+    hattiBosalt();
+    Object.keys(videolar).forEach((s) => {
+      const v = videolar[s], adres = v.src;
+      delete videolar[s];
+      if (v.kes) v.kes.abort();
+      v.removeAttribute('src');
+      v.load(); // önce bırak, sonra belleği boşalt
+      v.remove();
+      if (adres) URL.revokeObjectURL(adres);
+    });
     await resim(yeni);
     if (yeni === hafif(villa()[D.mod])) el.foto.src = yeni;
     if (herodaMi()) onYukle();
@@ -324,6 +408,20 @@
     dugmeler();
   }
 
+  /** Yavaş bağlantıda drone filmi oynayacak kadar inene dek ince çizgiyle bekle (en çok 12 sn). */
+  async function droneHazir() {
+    const v = document.getElementById('evDrone');
+    const son = performance.now() + 12000;
+    droneIste();
+    while (v && v.readyState < 3 && !v.error && performance.now() < son) {
+      const inen = v.buffered.length && v.duration ? v.buffered.end(v.buffered.length - 1) / v.duration : 0;
+      root.style.setProperty('--inen', Math.max(0.04, Math.min(1, inen * 4)).toFixed(3));
+      root.classList.add('is-bekliyor');
+      await bekle(100);
+    }
+    root.classList.remove('is-bekliyor');
+  }
+
   /** Drone yükselişi gündüz karesinden başlar: önce oraya dön. */
   async function planaHazirla() {
     while (D.mesgul) await bekle(60);
@@ -332,7 +430,11 @@
     if (!herodaMi()) return false;
     // Kamera yaklaşırken başka bir geçiş başlayamaz
     D.mesgul = true;
-    try { await yaklas(true, 1300); } finally { D.mesgul = false; }
+    try {
+      hattiBosalt();
+      await droneHazir();
+      await yaklas(true, 1300);
+    } finally { D.mesgul = false; }
     return herodaMi();
   }
 

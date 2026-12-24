@@ -401,3 +401,11 @@
 html, body { overscroll-behavior: none; }
 .ev-root { touch-action: pan-y pinch-zoom; overscroll-behavior: none; }
 .ev-viewport { touch-action: pinch-zoom; }
+
+/* Yavaş bağlantıda geçiş klibi inerken: üst kenarda ince ilerleme çizgisi */
+.ev-root::after {
+  content: ''; position: absolute; left: 0; right: 0; top: 0; height: 2px; z-index: 60;
+  background: var(--ev-gold); transform-origin: 0 50%; transform: scaleX(var(--inen, 0));
+  opacity: 0; pointer-events: none; transition: transform 0.25s linear, opacity 0.3s;
+}
+.ev-root.is-bekliyor::after { opacity: 1; transition-delay: 0s, 0.25s; }

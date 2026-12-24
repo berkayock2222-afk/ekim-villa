@@ -216,9 +216,17 @@
 
   function preload() {
     el.intro.preload = 'auto';
-    el.drone.preload = 'auto';
     el.intro.load();
-    el.drone.load();
+    // Drone filmi açılış filminin hattını bölmez: o rahatça oynayacak kadar inince başlar
+    let droneIstendi = false;
+    const droneIndir = () => {
+      if (droneIstendi) return;
+      droneIstendi = true;
+      el.drone.preload = 'auto';
+      el.drone.load();
+    };
+    whenVideo(el.intro, 'canplaythrough').then(droneIndir);
+    root.addEventListener('ev:drone', droneIndir); // vitrin, sıra drone filmine gelince ister
 
     // Optional facade still → used as drone poster while its data arrives
     if (CFG.media.heroFacade) {
@@ -242,9 +250,9 @@
     // Paint frame 0 of the drone clip as soon as possible (it IS the hero facade)
     whenVideo(el.drone, 'loadeddata').then(() => seekTo(el.drone, 0));
 
-    // Start when the intro is playable (+ drone frame ready), or after 7 s regardless.
+    // Start when the intro is playable, or after 7 s regardless.
     return Promise.race([
-      Promise.all([tasks[0], tasks[1]]),
+      tasks[0],
       wait(7000)
     ]);
   }
@@ -266,6 +274,12 @@
   async function playIntro({ fromHero = false } = {}) {
     const token = ++S.transitionToken;
     closeDrawer();
+    if (el.intro.preload === 'none') { // film yarıda bırakılmıştı: yeniden indir
+      el.intro.preload = 'auto';
+      el.intro.load();
+      await Promise.race([whenVideo(el.intro, 'canplay'), wait(7000)]);
+      if (token !== S.transitionToken) return;
+    }
     await seekTo(el.intro, 0);
     if (token !== S.transitionToken) return;
     setState('INTRO');
@@ -305,7 +319,11 @@
       hideVideo(el.intro, CFG.timing.introToHero);
       setState('HERO');
       await wait(CFG.timing.introToHero);
-      if (token === S.transitionToken) el.intro.pause();
+      if (token !== S.transitionToken) return;
+      el.intro.pause();
+      // Yarıda geçilen filmin kalanı boşuna inmesin
+      const b = el.intro.buffered;
+      if (!b.length || b.end(b.length - 1) < (el.intro.duration || 1e9) - 0.5) { el.intro.preload = 'none'; el.intro.load(); }
       return;
     }
 
