@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="robots" content="noindex" />
+  <meta name="theme-color" content="#0A0A0B" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230A0A0B'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='%23C8A97E' font-family='Georgia,serif' font-size='18'%3EE%3C/text%3E%3C/svg%3E" />
+  <title>Ekim Villa — Er Group Mimarlık · Antalya</title>
+  <meta name="description" content="Ekim Villa, Er Group Mimarlık — Antalya. Sinematik ön cephe, drone yükselişi ve interaktif 3D kat planları." />
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Plus+Jakarta+Sans:wght@300;400;500;600&display=swap" rel="stylesheet" />
+
+  <!-- Critical media preloads (the drone clip + plans must be ready before the CTA is clicked) -->
+  <link rel="preload" as="image" href="assets/plan-roof.jpg" />
+  <link rel="preload" as="image" href="assets/plan-floor1.jpg" />
+  <link rel="preload" as="image" href="assets/plan-ground.jpg" />
+
+  <link rel="preload" as="image" href="assets/vitrin/ekim-gunduz.jpg" media="(min-width: 821px) and (min-height: 501px)" />
+  <link rel="preload" as="image" href="assets/vitrin/ekim-gunduz-m.jpg" media="(max-width: 820px), (max-height: 500px)" />
+
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/vitrin.css" />
+</head>
+
+<body>
+  <!--
+    #ekim-villa is the single mount point. To embed into an existing site,
+    drop this element + css/style.css + js/*.js into the page. All selectors
+    are scoped under .ev-root, so nothing leaks into the host site.
+  -->
+  <div id="ekim-villa" class="ev-root" data-state="LOADING" data-floor="roof">
+
+    <!-- ============================================================
+         STAGE — every visual layer shares one 16:9 cover box,
+         so frames line up pixel-for-pixel across scene changes.
+         ============================================================ -->
+    <div class="ev-viewport">
+      <!-- Blurred backdrop, only visible when the plan is "fit" on narrow screens -->
+      <div class="ev-backdrop" aria-hidden="true"></div>
+
+      <div class="ev-stage" id="evStage">
+        <div class="ev-stage__inner" id="evStageInner">
+
+          <!-- Plans (bottom → top): ground, first floor, roof -->
+          <div class="ev-layer ev-plan" data-plan="ground">
+            <img src="assets/plan-ground.jpg" alt="Ekim Villa — Zemin Kat 3D planı" decoding="async" draggable="false" />
+          </div>
+          <div class="ev-layer ev-plan" data-plan="floor1">
+            <img src="assets/plan-floor1.jpg" alt="Ekim Villa — 1. Kat 3D planı" decoding="async" draggable="false" />
+          </div>
+          <div class="ev-layer ev-plan" data-plan="roof">
+            <img src="assets/plan-roof.jpg" alt="Ekim Villa — Kuş bakışı çatı görünümü" decoding="async" draggable="false" />
+          </div>
+
+          <!-- X-Ray lens: a copy of the target floor, revealed through a radial mask -->
+          <div class="ev-layer ev-lens" id="evLens" aria-hidden="true">
+            <img id="evLensImg" src="assets/plan-floor1.jpg" alt="" decoding="async" draggable="false" />
+          </div>
+
+          <!-- Room hotspots are injected here by JS (positioned in % of the stage) -->
+          <div class="ev-layer ev-hotspots" id="evHotspots"></div>
+
+          <!-- Drone clip. Its frame 0 doubles as the HERO facade, its last frame equals plan-roof.jpg -->
+          <video class="ev-layer ev-video ev-video--drone" id="evDrone"
+                 muted playsinline preload="auto"
+                 disablepictureinpicture disableremoteplayback>
+            <source src="assets/drone-ascend-m.mp4" type="video/mp4" media="(max-width: 820px), (max-height: 500px)" />
+            <source src="assets/drone-ascend.mp4" type="video/mp4" />
+          </video>
+
+          <!-- Sokak vitrini: villa fotoğrafları ve aralarındaki geçiş videoları (js/vitrin.js) -->
+          <div class="ev-layer ev-vitrin" id="evVitrin">
+            <img id="evVitrinFoto" alt="" draggable="false" />
+            <img id="evVitrinUst" alt="" draggable="false" />
+            <div class="ev-vitrin__video" id="evVitrinVideo"></div>
+          </div>
+
+          <!-- Intro trailer (top-most media layer) -->
+          <video class="ev-layer ev-video ev-video--intro" id="evIntro"
+                 muted playsinline preload="auto"
+                 disablepictureinpicture disableremoteplayback>
+            <source src="assets/intro-trailer-m.mp4" type="video/mp4" media="(max-width: 820px), (max-height: 500px)" />
+            <source src="assets/intro-trailer.mp4" type="video/mp4" />
+          </video>
+
+          <!-- Debug overlay (press H) -->
+          <div class="ev-layer ev-debug" id="evDebug" aria-hidden="true">
+            <div class="ev-debug__cross-x"></div>
+            <div class="ev-debug__cross-y"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Lens ring + label live outside the masked layer (screen space) -->
+      <div class="ev-lens-ring" id="evLensRing" aria-hidden="true">
+        <span class="ev-lens-ring__label">İç Mekânı Önizle — Katı Açmak İçin Tıkla</span>
+      </div>
+
+      <!-- Cinematic vignette + grain (pure CSS) -->
+      <div class="ev-vignette" aria-hidden="true"></div>
+      <div class="ev-veil" id="evVeil" aria-hidden="true"></div>
+    </div>
+
+    <!-- ============================================================
+         UI
+         ============================================================ -->
+
+    <!-- Loader -->
+    <div class="ev-loader" id="evLoader">
+      <div class="ev-loader__brand">
+        <span class="ev-loader__mark">ER GROUP</span>
+        <span class="ev-loader__sub">Ekim Villa · Antalya</span>
+      </div>
+      <div class="ev-loader__bar"><i id="evLoaderBar"></i></div>
+      <button class="ev-btn ev-btn--ghost ev-loader__start" id="evStart" type="button" hidden>
+        Deneyimi Başlat
+      </button>
+    </div>
+
+    <!-- Brand (HERO + AERIAL) -->
+    <header class="ev-brand" data-ui="hero aerial">
+      <span class="ev-brand__mark">ER GROUP</span>
+      <span class="ev-brand__sub">Mimarlık · Antalya</span>
+    </header>
+
+    <!-- INTRO controls -->
+    <div class="ev-intro-ctrl" data-ui="intro">
+      <button class="ev-btn ev-btn--icon" id="evSound" type="button" aria-pressed="false" aria-label="Sesi aç">
+        <svg class="i-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M17 9l4 6M21 9l-4 6"/></svg>
+        <svg class="i-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>
+      </button>
+      <button class="ev-btn ev-btn--ghost" id="evSkip" type="button">
+        Fragmanı Geç <span class="ev-arrow">→</span>
+      </button>
+      <div class="ev-intro-progress"><i id="evIntroProgress"></i></div>
+    </div>
+
+    <!-- HERO: villa adı, gündüz/gece, sokak okları -->
+    <div class="ev-on" data-ui="hero">
+      <div class="ev-on__ad">
+        <h1 id="evVillaAd">Ekim Villa</h1>
+        <p id="evVillaAlt"></p>
+        <p class="ev-on__not">Görüntüler proje görselleştirmesidir.</p>
+      </div>
+      <div class="ev-on__is">
+        <button class="ev-btn ev-btn--dolu" id="evExplore" type="button">Kat planına çık</button>
+        <button class="ev-btn ev-btn--dolu" id="evCephe" type="button" hidden>Diğer cepheleri gör</button>
+        <div class="ev-isik" id="evIsik" role="group" aria-label="Günün saati">
+          <button type="button" id="evGunduz" aria-pressed="true">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/></svg>
+            Gündüz
+          </button>
+          <button type="button" id="evGece" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>
+            Gece
+          </button>
+        </div>
+      </div>
+    </div>
+    <nav class="ev-sokak" data-ui="hero" aria-label="Villalar arasında geçiş">
+      <button type="button" class="ev-sokak__ok ev-sokak__ok--sol" id="evSol" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg><span></span>
+      </button>
+      <button type="button" class="ev-sokak__ok ev-sokak__ok--sag" id="evSag">
+        <span></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 5.5 16 12l-6.5 6.5"/></svg>
+      </button>
+    </nav>
+    <div class="ev-ust" data-ui="hero">
+      <span id="evSira">1 / 2</span>
+      <button class="ev-ust__film" id="evReplay" type="button">Filmi izle</button>
+    </div>
+    <p class="ev-gizli" id="evDuyuru" aria-live="polite"></p>
+
+    <!-- ASCENDING indicator -->
+    <div class="ev-ascend" data-ui="ascending" aria-live="polite">
+      <span class="ev-ascend__label">Yükseliyor</span>
+      <div class="ev-ascend__track"><i id="evAscendProgress"></i></div>
+    </div>
+
+    <!-- AERIAL: floor selector -->
+    <nav class="ev-floors" data-ui="aerial" aria-label="Kat seçici">
+      <div class="ev-floors__pill" role="tablist">
+        <span class="ev-floors__thumb" id="evFloorThumb" aria-hidden="true"></span>
+        <button type="button" role="tab" data-floor="roof" aria-selected="true">Çatı Görünümü</button>
+        <button type="button" role="tab" data-floor="floor1" aria-selected="false">1. Kat Planı</button>
+        <button type="button" role="tab" data-floor="ground" aria-selected="false">Zemin Kat Planı</button>
+      </div>
+      <!-- Which floor the X-ray lens reveals (roof mode, hover devices only) -->
+      <div class="ev-lens-target" id="evLensTarget">
+        <span>Mercek</span>
+        <button type="button" data-lens="floor1" class="is-active">1. Kat</button>
+        <button type="button" data-lens="ground">Zemin</button>
+      </div>
+    </nav>
+
+    <!-- AERIAL: helper text + back -->
+    <button class="ev-btn ev-btn--ghost ev-back" id="evBack" type="button" data-ui="aerial">
+      <span class="ev-arrow">←</span> Ön Cepheye Dön
+    </button>
+    <p class="ev-hint" id="evHint" data-ui="aerial"></p>
+
+    <!-- Room info drawer -->
+    <aside class="ev-drawer" id="evDrawer" aria-hidden="true" aria-labelledby="evDrawerTitle" role="dialog">
+      <button class="ev-drawer__close" id="evDrawerClose" type="button" aria-label="Kapat">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+      <p class="ev-drawer__meta" id="evDrawerMeta"></p>
+      <h2 class="ev-drawer__title" id="evDrawerTitle"></h2>
+      <p class="ev-drawer__text" id="evDrawerText"></p>
+      <ul class="ev-drawer__specs" id="evDrawerSpecs"></ul>
+      <button class="ev-drawer__tour" id="evDrawerTour" type="button" disabled>
+        <span id="evDrawerTourLabel">Odayı 360° gez</span>
+      </button>
+    </aside>
+
+    <!-- 360° oda turu (js/tur360.js) -->
+    <section class="ev-tur" id="evTur" role="dialog" aria-modal="true" aria-labelledby="evTurAd" hidden>
+      <canvas class="ev-tur__tuval" id="evTurTuval" role="img"></canvas>
+      <div class="ev-tur__golge" aria-hidden="true"></div>
+      <button class="ev-btn ev-btn--ghost ev-tur__kapat" id="evTurKapat" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg> Kat planına dön
+      </button>
+      <div class="ev-tur__harita" id="evTurHarita" aria-hidden="true">
+        <img id="evTurHaritaFoto" alt="" draggable="false" />
+        <span class="ev-tur__yer" id="evTurHaritaIc"><i id="evTurKoni"></i></span>
+      </div>
+      <p class="ev-tur__ipucu" id="evTurIpucu">Etrafa bakmak için sürükleyin</p>
+      <div class="ev-tur__alt">
+        <div class="ev-tur__ad">
+          <p id="evTurKat"></p>
+          <h2 id="evTurAd"></h2>
+        </div>
+        <div class="ev-tur__is">
+          <div class="ev-isik" id="evTurIsik" role="group" aria-label="Günün saati" hidden>
+            <button type="button" id="evTurGunduz" aria-pressed="true">Gündüz</button>
+            <button type="button" id="evTurGece" aria-pressed="false">Gece</button>
+          </div>
+          <div id="evTurKareler">
+            <button type="button" class="ev-tur__kare" id="evTurKareDugme"><i aria-hidden="true"></i>Mimari görseller <b id="evTurKareSayi"></b></button>
+          </div>
+        </div>
+        <div class="ev-tur__odalar">
+          <button type="button" id="evTurOnceki"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg><span></span></button>
+          <button type="button" id="evTurSonraki"><span></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 5.5 16 12l-6.5 6.5"/></svg></button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Mimari ofisin oda görselleri -->
+    <div class="ev-kutu" id="evKutu" role="dialog" aria-modal="true" aria-label="Mimari görseller" hidden>
+      <img id="evKutuFoto" alt="" draggable="false" />
+      <p id="evKutuSayi"></p>
+      <button type="button" class="ev-kutu__ok ev-kutu__ok--sol" id="evKutuSol" aria-label="Önceki görsel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></button>
+      <button type="button" class="ev-kutu__ok ev-kutu__ok--sag" id="evKutuSag" aria-label="Sonraki görsel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 5.5 16 12l-6.5 6.5"/></svg></button>
+      <button type="button" class="ev-kutu__kapat" id="evKutuKapat" aria-label="Kapat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+
+    <!-- Debug HUD (press H) -->
+    <div class="ev-debug-hud" id="evDebugHud" aria-hidden="true">
+      <strong>Koordinat Modu</strong>
+      <span id="evDebugPos">x: — · y: —</span>
+      <small>Tıkla: koordinatı kopyala · Hotspot sürükle: konumla · E: ROOMS_DATA dışa aktar · H: kapat</small>
+    </div>
+    <div class="ev-toast" id="evToast" role="status"></div>
+  </div>
+
+  <script src="js/config.js"></script>
+  <script src="js/app.js"></script>
+  <script src="js/vitrin.js"></script>
+  <script src="js/tur360.js"></script>
+</body>
+</html>
