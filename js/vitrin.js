@@ -34,6 +34,7 @@
     sira: $('#evSira'),
     kesfet: $('#evExplore'),
     cephe: $('#evCephe'),
+    iceri: $('#evIceri'),
     kutu: $('#evKutu'),
     duyuru: $('#evDuyuru'),
     viewport: $('.ev-viewport')
@@ -161,6 +162,7 @@
     sirayla([
       ...[sokakKlibi(D.i + 1), sokakKlibi(D.i - 1), isikKlibi()].filter(Boolean).map(klip),
       droneIste,
+      ...(villa().iceri && villa().iceri.film && D.mod === 'gunduz' ? [klip(villa().iceri.film)] : []),
       ...(diger ? [foto(diger[D.mod])] : []),
       foto(villa()[D.mod === 'gunduz' ? 'gece' : 'gunduz'])
     ]);
@@ -174,7 +176,7 @@
   }
 
   /* ---- geçiş ---- */
-  async function videoyla(ad, hiz, basladi) {
+  async function videoyla(ad, hiz, basladi, erken = 0) {
     const src = klipYolu(ad);
     hattiBosalt(src);
     const v = video(src);
@@ -191,7 +193,7 @@
     v.classList.add('is-on');
     await new Promise((r) => {
       const son = () => { clearTimeout(t); v.removeEventListener('ended', son); r(); };
-      const t = setTimeout(son, (v.duration / hiz) * 1000 + 1500); // takılırsa bekletme
+      const t = setTimeout(son, Math.max(0, v.duration / hiz - erken) * 1000 + (erken ? 0 : 1500)); // takılırsa bekletme
       v.addEventListener('ended', son);
     });
     return v;
@@ -237,6 +239,24 @@
     if (i < 0 || i >= CFG.villalar.length) return Promise.resolve(false);
     return gecis({ klip: sokakKlibi(i), hiz: CFG.sokakHizi, i });
   }
+  /* İçeri gir: sokaktan kapıya, kapıdan 360 derece giriş holüne */
+  async function iceri() {
+    const g = villa().iceri;
+    if (!g || D.mesgul) return;
+    D.mesgul = true;
+    root.classList.add('is-geciyor', 'is-iceri');
+    const tur = window.EVTur;
+    let v = null;
+    if (g.film && D.mod === 'gunduz' && !azHareket.matches) {
+      // Film oynarken holün görüntüsü iner; kapı eşiğinde görüntü 360'a karışır
+      try { v = await videoyla(g.film, 1, () => tur.hazirla(g.oda), 0.3); } catch (e) { v = null; }
+    }
+    await tur.ac(g.oda, { yumusak: true, bak: g.bak, mod: D.mod, filmden: v && g.genislik });
+    await bekle(750);
+    if (v) { v.classList.remove('is-on'); setTimeout(() => v.pause(), 400); }
+    root.classList.remove('is-geciyor', 'is-iceri');
+    D.mesgul = false;
+  }
   function isik(mod) {
     if (mod === D.mod) return Promise.resolve(false);
     return gecis({ klip: isikKlibi(), hiz: villa().isik.hiz || CFG.isikHizi, mod });
@@ -266,6 +286,7 @@
     el.alt.textContent = v.alt;
     el.sira.textContent = `${i + 1} / ${CFG.villalar.length}`;
     el.kesfet.hidden = !v.plan;
+    el.iceri.hidden = !v.iceri;
     el.cephe.hidden = !(v.cepheler && v.cepheler.length);
   }
   function dugmeler() {
@@ -282,6 +303,7 @@
 
   el.sol.addEventListener('click', () => { if (herodaMi()) git(-1); });
   el.sag.addEventListener('click', () => { if (herodaMi()) git(1); });
+  el.iceri.addEventListener('click', () => { if (herodaMi()) iceri(); });
   el.cephe.addEventListener('click', () => { if (!D.mesgul && villa().cepheler) window.EVTur.kutu(villa().ad, villa().cepheler); });
   el.gunduz.addEventListener('click', () => { if (herodaMi()) isik('gunduz'); });
   el.gece.addEventListener('click', () => { if (herodaMi()) isik('gece'); });

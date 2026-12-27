@@ -50,7 +50,6 @@
     hotspots: $('#evHotspots'),
     loaderBar: $('#evLoaderBar'),
     start: $('#evStart'),
-    sound: $('#evSound'),
     skip: $('#evSkip'),
     introProgress: $('#evIntroProgress'),
     explore: $('#evExplore'),
@@ -233,6 +232,26 @@
   function whenImage(img) {
     if (img.decode) return img.decode().then(() => true, () => img.complete);
     return new Promise((r) => (img.complete ? r(true) : (img.onload = () => r(true), img.onerror = () => r(false))));
+  }
+
+  // Açılış imzası atılıp ekran bordoya boyanmadan film başlamaz. Ekrana dokunan beklemez.
+  function imzaBitti() {
+    const yukleme = $('#evLoader'), bordo = $('.ev-loader__kat--bordo'), imza = $('.ev-imza');
+    if (!bordo || azHareket.matches) return wait(900);
+    // Bordo tam imzanın noktasından yayılır
+    const yer = () => {
+      const r = imza.getBoundingClientRect(), k = yukleme.getBoundingClientRect(), [x, y] = yukleme.dataset.nokta.split(' ').map(Number);
+      yukleme.style.setProperty('--nx', `${r.left - k.left + r.width * x}px`);
+      yukleme.style.setProperty('--ny', `${r.top - k.top + r.height * y}px`);
+    };
+    yer();
+    if (document.fonts) document.fonts.ready.then(yer);
+    window.addEventListener('resize', yer);
+    return Promise.race([
+      new Promise((r) => bordo.addEventListener('animationend', r, { once: true })).then(() => wait(550)),
+      new Promise((r) => yukleme.addEventListener('pointerdown', r, { once: true })),
+      wait(7000)
+    ]).then(() => window.removeEventListener('resize', yer));
   }
 
   function preload() {
@@ -782,11 +801,6 @@
     // Intro
     el.intro.addEventListener('ended', () => { if (S.state === 'INTRO') goHero({ from: 'INTRO' }); });
     el.skip.addEventListener('click', () => goHero({ from: 'INTRO' }));
-    el.sound.addEventListener('click', () => {
-      el.intro.muted = !el.intro.muted;
-      el.sound.setAttribute('aria-pressed', String(!el.intro.muted));
-      el.sound.setAttribute('aria-label', el.intro.muted ? 'Sesi aç' : 'Sesi kapat');
-    });
     el.start.addEventListener('click', () => { el.start.hidden = true; playIntro(); });
 
     // Hero
@@ -874,7 +888,7 @@
     setLensTarget(S.lensTarget);
     setFloor('roof', { instant: true });
     bindEvents();
-    await preload();
+    await Promise.all([preload(), imzaBitti()]);
     playIntro();
   }
 
